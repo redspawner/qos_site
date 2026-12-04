@@ -240,6 +240,20 @@ app.post('/submit-form', (req, res) => {
     })().catch(err => console.error("Erro form (/submit-form):", err.message));
 });
 
+// --- CÓDIGOS DE PRODUTO ACEITES NO STOCK ---
+// Lidos da lista de produtos no fim de stock.html (cada linha "Nome: código"),
+// para que um produto novo só tenha de ser escrito num sítio.
+function codigosProdutos() {
+    try {
+        const html = fs.readFileSync(path.join(__dirname, 'stock.html'), 'utf8');
+        const lista = html.slice(html.indexOf('id="codigos"'));
+        return [...lista.matchAll(/<li>[^<]*?:\s*(\d+)\s*<\/li>/g)].map(m => m[1]);
+    } catch (err) {
+        console.error('Erro a ler os códigos de stock.html:', err.message);
+        return [];
+    }
+}
+
 // --- PÁGINA DE RESPOSTA DO STOCK ---
 // Página curta mostrada depois de enviar o formulário de stock: legível no telemóvel
 // e volta sozinha ao formulário passados alguns segundos.
@@ -301,7 +315,8 @@ app.post('/stocking', async (req, res) => {
         : ['a@ndreia', 'f@bio', 'm@rio', 'p@ula', 'f@ernando'];
     const isNameValid = nomesPermitidos.includes(cleanName);
 
-    const isEmailValid = ['1', '2', '3', '4', '5','99'].includes(cleanEmail);
+    // Os códigos aceites são os da lista de produtos em stock.html (linhas "Nome: código").
+    const isEmailValid = codigosProdutos().includes(cleanEmail);
 
     const msgNumber = Number(cleanMessage);
     const isMessageValid = Number.isInteger(msgNumber) && msgNumber >= 1 && msgNumber <= 9999;
