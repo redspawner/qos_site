@@ -240,12 +240,53 @@ app.post('/submit-form', (req, res) => {
     })().catch(err => console.error("Erro form (/submit-form):", err.message));
 });
 
+// --- PÁGINA DE RESPOSTA DO STOCK ---
+// Página curta mostrada depois de enviar o formulário de stock: legível no telemóvel
+// e volta sozinha ao formulário passados alguns segundos.
+const STOCK_VOLTAR_SEGUNDOS = { ok: 3, erro: 6 };   // o erro fica mais tempo, para dar tempo a ler
+
+function paginaStock(tipo, titulo, texto) {
+    const segundos = STOCK_VOLTAR_SEGUNDOS[tipo === 'ok' ? 'ok' : 'erro'];
+    const cor = tipo === 'ok' ? '#2e7d32' : '#c62828';
+    return `<!DOCTYPE html>
+<html lang="pt">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="refresh" content="${segundos};url=/stock">
+<title>${titulo}</title>
+<style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 20px;
+           background: #f5f5f5; color: #212931; padding: 1.5rem; box-sizing: border-box; text-align: center; }
+    .caixa { background: #fff; border-top: 6px solid ${cor}; border-radius: 12px; padding: 2rem 1.5rem;
+             max-width: 26rem; width: 100%; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
+    h1 { color: ${cor}; font-size: 1.6rem; margin: 0 0 1rem; }
+    p { line-height: 1.5; margin: 0 0 1.25rem; }
+    .contagem { color: #717981; font-size: 0.9rem; }
+    a { display: block; background: #212931; color: #fff; text-decoration: none; font-weight: 700;
+        padding: 1rem; border-radius: 8px; margin-top: 1.25rem; }
+</style>
+</head>
+<body>
+<div class="caixa">
+    <h1>${titulo}</h1>
+    <p>${texto}</p>
+    <p class="contagem">A voltar ao formulário em <span id="s">${segundos}</span> s…</p>
+    <a href="/stock">Voltar agora</a>
+</div>
+<script>
+    var s = ${segundos}, el = document.getElementById('s');
+    setInterval(function () { if (s > 1) el.textContent = --s; }, 1000);
+</script>
+</body>
+</html>`;
+}
+
 // --- FORMULÁRIO DE STOCK (/stocking) ---
 app.post('/stocking', async (req, res) => {
     const { lang = 'pt', name = '', email = '', message = '', operacao = '' } = req.body || {};
-
-    // Descobre de que página o utilizador veio
-    const urlDestino = escapeHtml(req.headers.referer || '/pt.html');
 
     // --- 1. VALIDAÇÕES SECRETAS ---
     const cleanName = String(email).trim();
@@ -269,11 +310,8 @@ app.post('/stocking', async (req, res) => {
 
     // Se INVÁLIDO -> Mostra página de erro e pára aqui
     if (!isNameValid || !isEmailValid || !isMessageValid || !isOperacaoValid) {
-        return res.status(400).send(`
-            <h2>Acesso Negado</h2>
-            <p>Os dados inseridos estão incorretos ou não tens permissão para efetuar esta ação.</p>
-            <a href="${urlDestino}">Voltar à página anterior</a>
-        `);
+        return res.status(400).send(paginaStock('erro', 'Acesso Negado',
+            'Os dados inseridos estão incorretos ou não tens permissão para efetuar esta ação.'));
     }
     // --- FIM DAS VALIDAÇÕES ---
 
@@ -282,7 +320,7 @@ app.post('/stocking', async (req, res) => {
     // Sistema de prevenção de spam
     const assinatura = `stock-${ip}-${cleanEmail}-${cleanMessage}`;
     if (mensagensRecentes.has(assinatura)) {
-        return res.redirect(req.headers.referer || '/pt.html');
+        return res.redirect('/stock');
     }
 
     mensagensRecentes.add(assinatura);
@@ -296,18 +334,11 @@ app.post('/stocking', async (req, res) => {
         await appendToSheet('Stock', [data, hora, String(lang).toUpperCase(), cleanName, cleanEmail, cleanMessage, cleanOperacao]);
 
         // --- MENSAGEM DE SUCESSO ---
-        res.send(`
-            <h2>Registo Feito</h2>
-            <p>Os dados foram validados e guardados com sucesso.</p>
-            <a href="${urlDestino}">Voltar à página anterior</a>
-        `);
+        res.send(paginaStock('ok', 'Registo Feito', 'Os dados foram validados e guardados com sucesso.'));
     } catch (err) {
         console.error("Erro form stocking:", err.message);
-        res.status(500).send(`
-            <h2>Erro Interno</h2>
-            <p>Os dados estavam corretos, mas ocorreu um erro ao guardar. Tenta novamente.</p>
-            <a href="${urlDestino}">Voltar à página anterior</a>
-        `);
+        res.status(500).send(paginaStock('erro', 'Erro Interno',
+            'Os dados estavam corretos, mas ocorreu um erro ao guardar. Tenta novamente.'));
     }
 });
 
