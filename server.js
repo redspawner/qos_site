@@ -240,6 +240,39 @@ app.post('/submit-form', (req, res) => {
     })().catch(err => console.error("Erro form (/submit-form):", err.message));
 });
 
+// --- LIMITE DE TENTATIVAS ERRADAS NO STOCK ---
+// Depois de STOCK_MAX_ERROS passes erradas vindas do mesmo endereço, esse endereço fica
+// bloqueado durante STOCK_BLOQUEIO_MIN minutos. Só contam passes erradas (um engano na
+// quantidade ou no produto não conta). Uma pass certa apaga os erros desse endereço.
+const STOCK_MAX_ERROS = 5;
+const STOCK_BLOQUEIO_MIN = 15;
+const errosStock = new Map();   // ip -> { erros, ate }
+
+function stockBloqueado(ip) {
+    const r = errosStock.get(ip);
+    return Boolean(r && r.ate && r.ate > Date.now());
+}
+
+function registarErroStock(ip) {
+    const agora = Date.now();
+    let r = errosStock.get(ip);
+    if (!r || (r.ate && r.ate <= agora)) r = { erros: 0, ate: 0, inicio: agora };
+    r.erros += 1;
+    if (r.erros >= STOCK_MAX_ERROS) {
+        r.ate = agora + STOCK_BLOQUEIO_MIN * 60 * 1000;
+        console.log(`[STOCK] ${r.erros} passes erradas: ${ip} bloqueado ${STOCK_BLOQUEIO_MIN} min`);
+    }
+    errosStock.set(ip, r);
+}
+
+// Limpeza periódica: esquece endereços sem erros recentes
+setInterval(() => {
+    const limite = Date.now() - STOCK_BLOQUEIO_MIN * 60 * 1000;
+    for (const [ip, r] of errosStock) {
+        if ((r.ate || r.inicio) < limite) errosStock.delete(ip);
+    }
+}, 10 * 60 * 1000).unref();
+
 // --- CÓDIGOS DE PRODUTO ACEITES NO STOCK ---
 // Lidos da lista de produtos no fim de stock.html (cada linha "Nome: código"),
 // para que um produto novo só tenha de ser escrito num sítio.
@@ -323,14 +356,24 @@ app.post('/stocking', async (req, res) => {
 
     const isOperacaoValid = ['consumo', 'vendas'].includes(cleanOperacao);
 
+    const ip = getIp(req);
+
+    // Endereço bloqueado por demasiadas passes erradas -> recusa sem verificar nada
+    if (stockBloqueado(ip)) {
+        return res.status(429).send(paginaStock('erro', 'Demasiadas Tentativas',
+            `Foram feitas demasiadas tentativas com a pass errada. Tenta de novo daqui a ${STOCK_BLOQUEIO_MIN} minutos.`));
+    }
+
+    // Pass errada -> conta para o limite de tentativas
+    if (!isNameValid) registarErroStock(ip);
+    else errosStock.delete(ip);
+
     // Se INVÁLIDO -> Mostra página de erro e pára aqui
     if (!isNameValid || !isEmailValid || !isMessageValid || !isOperacaoValid) {
         return res.status(400).send(paginaStock('erro', 'Acesso Negado',
             'Os dados inseridos estão incorretos ou não tens permissão para efetuar esta ação.'));
     }
     // --- FIM DAS VALIDAÇÕES ---
-
-    const ip = getIp(req);
 
     // Sistema de prevenção de spam
     const assinatura = `stock-${ip}-${cleanEmail}-${cleanMessage}`;
