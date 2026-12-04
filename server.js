@@ -240,6 +240,53 @@ app.post('/submit-form', (req, res) => {
     })().catch(err => console.error("Erro form (/submit-form):", err.message));
 });
 
+// --- LIMITE DE TENTATIVAS ERRADAS NO STOCK ---
+// Depois de STOCK_MAX_ERROS passes erradas vindas do mesmo endereço, esse endereço fica
+// bloqueado durante STOCK_BLOQUEIO_MIN minutos. Só contam passes erradas (um engano na
+// quantidade ou no produto não conta). Uma pass certa apaga os erros desse endereço.
+const STOCK_MAX_ERROS = 5;
+const STOCK_BLOQUEIO_MIN = 15;
+const errosStock = new Map();   // ip -> { erros, ate }
+
+function stockBloqueado(ip) {
+    const r = errosStock.get(ip);
+    return Boolean(r && r.ate && r.ate > Date.now());
+}
+
+function registarErroStock(ip) {
+    const agora = Date.now();
+    let r = errosStock.get(ip);
+    if (!r || (r.ate && r.ate <= agora)) r = { erros: 0, ate: 0, inicio: agora };
+    r.erros += 1;
+    if (r.erros >= STOCK_MAX_ERROS) {
+        r.ate = agora + STOCK_BLOQUEIO_MIN * 60 * 1000;
+        console.log(`[STOCK] ${r.erros} passes erradas: ${ip} bloqueado ${STOCK_BLOQUEIO_MIN} min`);
+    }
+    errosStock.set(ip, r);
+}
+
+// Limpeza periódica: esquece endereços sem erros recentes
+setInterval(() => {
+    const limite = Date.now() - STOCK_BLOQUEIO_MIN * 60 * 1000;
+    for (const [ip, r] of errosStock) {
+        if ((r.ate || r.inicio) < limite) errosStock.delete(ip);
+    }
+}, 10 * 60 * 1000).unref();
+
+// --- CÓDIGOS DE PRODUTO ACEITES NO STOCK ---
+// Lidos da lista de produtos no fim de stock.html (cada linha "Nome: código"),
+// para que um produto novo só tenha de ser escrito num sítio.
+function codigosProdutos() {
+    try {
+        const html = fs.readFileSync(path.join(__dirname, 'stock.html'), 'utf8');
+        const lista = html.slice(html.indexOf('id="codigos"'));
+        return [...lista.matchAll(/<li>[^<]*?:\s*(\d+)\s*<\/li>/g)].map(m => m[1]);
+    } catch (err) {
+        console.error('Erro a ler os códigos de stock.html:', err.message);
+        return [];
+    }
+}
+
 // --- PÁGINA DE RESPOSTA DO STOCK ---
 // Página curta mostrada depois de enviar o formulário de stock: legível no telemóvel
 // e volta sozinha ao formulário passados alguns segundos.
@@ -301,12 +348,25 @@ app.post('/stocking', async (req, res) => {
         : ['a@ndreia', 'f@bio', 'm@rio', 'p@ula', 'f@ernando'];
     const isNameValid = nomesPermitidos.includes(cleanName);
 
-    const isEmailValid = ['1', '2', '3', '4', '5','99'].includes(cleanEmail);
+    // Os códigos aceites são os da lista de produtos em stock.html (linhas "Nome: código").
+    const isEmailValid = codigosProdutos().includes(cleanEmail);
 
     const msgNumber = Number(cleanMessage);
     const isMessageValid = Number.isInteger(msgNumber) && msgNumber >= 1 && msgNumber <= 9999;
 
     const isOperacaoValid = ['consumo', 'vendas'].includes(cleanOperacao);
+
+    const ip = getIp(req);
+
+    // Endereço bloqueado por demasiadas passes erradas -> recusa sem verificar nada
+    if (stockBloqueado(ip)) {
+        return res.status(429).send(paginaStock('erro', 'Demasiadas Tentativas',
+            `Foram feitas demasiadas tentativas com a pass errada. Tenta de novo daqui a ${STOCK_BLOQUEIO_MIN} minutos.`));
+    }
+
+    // Pass errada -> conta para o limite de tentativas
+    if (!isNameValid) registarErroStock(ip);
+    else errosStock.delete(ip);
 
     // Se INVÁLIDO -> Mostra página de erro e pára aqui
     if (!isNameValid || !isEmailValid || !isMessageValid || !isOperacaoValid) {
@@ -314,8 +374,6 @@ app.post('/stocking', async (req, res) => {
             'Os dados inseridos estão incorretos ou não tens permissão para efetuar esta ação.'));
     }
     // --- FIM DAS VALIDAÇÕES ---
-
-    const ip = getIp(req);
 
     // Sistema de prevenção de spam
     const assinatura = `stock-${ip}-${cleanEmail}-${cleanMessage}`;

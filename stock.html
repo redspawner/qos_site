@@ -9,7 +9,7 @@
 			/* Simple, large layout for use on a phone. */
 			body { margin: 0; padding: 1.25rem; background: #f5f5f5; color: #212931;
 			       font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; font-size: 18px; line-height: 1.4; }
-			#footer, #copyright { max-width: 30rem; margin: 0 auto; }
+			#footer, #codigos { max-width: 30rem; margin: 0 auto; }
 			form { background: #fff; border-radius: 12px; padding: 1.25rem; box-shadow: 0 2px 12px rgba(0,0,0,0.08); }
 			label { display: block; font-weight: 700; margin: 1rem 0 0.4rem; }
 			.field:first-child label { margin-top: 0; }
@@ -17,10 +17,10 @@
 			                padding: 0.75rem; border: 2px solid #ccc; border-radius: 8px; background: #fff; color: inherit; }
 			input:focus, select:focus { border-color: #212931; outline: none; }
 			ul.actions { list-style: none; padding: 0; margin: 1.5rem 0 0; }
+			#codigos ul { list-style: none; padding: 1rem 1.25rem; margin: 1rem 0 0; background: #fff; border-radius: 12px; }
+			#codigos li { padding: 0.25rem 0; }
+			#codigos li:first-child { font-weight: 700; }
 			input[type="submit"] { background: #212931; color: #fff; border: 0; font-weight: 700; padding: 1rem; cursor: pointer; }
-			#copyright ul { list-style: none; padding: 1rem 1.25rem; margin: 1rem 0 0; background: #fff; border-radius: 12px; }
-			#copyright li { padding: 0.25rem 0; }
-			#copyright li:first-child { font-weight: 700; }
 		</style>
 	</head>
 	<body>
@@ -32,8 +32,11 @@
 				<form method="POST" action="/stocking">
 					<div class="fields">
 						<div class="field">
-							<label for="name">Tipo de Vinho</label>
-							<input type="text" name="name" id="name" inputmode="numeric" pattern="[1-5]|99" title="Escolha um número permitido" required>
+							<label for="name">Produto</label>
+							<!-- Filled in automatically from the product list below the form. -->
+							<select name="name" id="name" required>
+								<option value="" disabled selected>Escolha o produto...</option>
+							</select>
 						</div>
 						<div class="field">
 							<label for="email">Pass</label>
@@ -57,7 +60,11 @@
 			</section>
 		</footer>
 
-		<div id="copyright">
+		<!-- PRODUCT LIST: the only place where products are written.
+		     Each line is "Product name: code". Lines without a code are group titles.
+		     The dropdown above is built from this list, and the server (server.js) accepts
+		     exactly these codes, so to add a product just add one line here. -->
+		<div id="codigos">
 			<ul>
 				<li>Codigos Vinho:</li>
 				<li>Vinho Tinto Duas Castas 2024: 1</li>
@@ -71,6 +78,26 @@
 				<li>Bagaceira: 99</li>
 			</ul>
 		</div>
+
+		<script>
+			// Builds the "Produto" dropdown from the product list above.
+			(function () {
+				var select = document.getElementById('name'), group = null;
+				document.querySelectorAll('#codigos li').forEach(function (li) {
+					var text = li.textContent.trim(), m = text.match(/^(.*?):\s*(\d+)\s*$/);
+					if (!m) {                                    // a title such as "Codigos Vinho:"
+						group = document.createElement('optgroup');
+						group.label = text.replace(/:$/, '').replace(/^C[oó]digos\s*/i, '') || text;
+						select.appendChild(group);
+						return;
+					}
+					var option = document.createElement('option');
+					option.value = m[2];
+					option.textContent = m[2] + ' · ' + m[1].trim();
+					(group || select).appendChild(option);
+				});
+			})();
+		</script>
 
 	</body>
 </html>
