@@ -10,8 +10,14 @@ const fs = require('fs');
 
 const app = express();
 
-// --- ADICIONADO PARA O RAILWAY: Permite ler o IP real e limpo do cliente ---
-app.set('trust proxy', true);
+// --- RAILWAY: ler o IP real do visitante ---
+// O Railway acrescenta o IP do visitante ao fim do cabeçalho X-Forwarded-For. O Express lê esse
+// cabeçalho da direita para a esquerda, salta os endereços internos/privados (os do próprio
+// Railway) e usa o primeiro endereço público: o visitante. Os valores mais à esquerda podem ser
+// inventados pelo visitante e por isso nunca são usados. Funciona seja qual for o número de
+// intermediários internos do Railway.
+// Se um dia o Cloudflare passar a reencaminhar o tráfego (nuvem laranja), é preciso rever isto.
+app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal', '100.64.0.0/10']);
 app.disable('x-powered-by');
 
 const PORT = process.env.PORT || 8080;
@@ -71,13 +77,9 @@ async function appendToSheet(sheetName, values) {
     }
 }
 
-// Extrai apenas o primeiro IP se vier uma lista do proxy
+// IP do visitante (ver "trust proxy" acima)
 function getIp(req) {
-    let ip = req.ip || req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'Desconhecido';
-    if (ip && ip.includes(',')) {
-        ip = ip.split(',')[0].trim();
-    }
-    return ip;
+    return req.ip || req.socket.remoteAddress || 'Desconhecido';
 }
 
 // Data e hora de Lisboa, no formato usado nas folhas de cálculo
