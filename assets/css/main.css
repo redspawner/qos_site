@@ -3908,3 +3908,14 @@ body.is-preload #intro {
 		#copyright a {
 			border-bottom: dotted 1px rgba(255, 255, 255, 0.5);
 		}
+
+	/* Hidden trap field in the contact form (only robots fill it in). Kept off-screen rather
+	   than display:none, because some robots skip fields that are display:none. */
+
+	.hp-field {
+		position: absolute !important;
+		left: -10000px !important;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+	}

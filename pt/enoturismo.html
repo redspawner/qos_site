@@ -82,6 +82,11 @@
 				<section>
 					<form method="POST" action="/submit-form">
 						<input type="hidden" name="lang" value="pt">
+						<!-- Trap for robots: hidden from people, so only robots fill it in (see /submit-form in server.js) -->
+						<div class="hp-field" aria-hidden="true">
+							<label for="website">Website</label>
+							<input type="text" name="website" id="website" tabindex="-1" autocomplete="off">
+						</div>
 						<div class="fields">
 							<div class="field">
 								<label for="name">Nome</label>
