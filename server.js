@@ -217,27 +217,67 @@ async function sendEmail(to, subject, text) {
 }
 
 // --- FORMULÁRIO DE CONTACTO (/submit-form) ---
+// O navegador já obriga a preencher os campos, mas um robô pode enviar pedidos diretamente
+// ao servidor sem passar pela página. Por isso o servidor volta a verificar tudo aqui.
+// Mensagens que não passam são descartadas sem aviso (o robô vê a página de "obrigado"
+// como sempre e não fica a saber porque falhou), e não chegam nem à folha nem ao email.
+const CONTACTO_MAX_POR_HORA = 5;        // mensagens aceites por endereço, por hora
+const contactosPorIp = new Map();      // ip -> [instantes das mensagens aceites]
+const EMAIL_VALIDO = /^[^\s@<>()",;:]+@[^\s@<>()",;:]+\.[^\s@<>()",;:]{2,}$/;
+
+setInterval(() => {
+    const limite = Date.now() - 60 * 60 * 1000;
+    for (const [ip, t] of contactosPorIp) {
+        if (!t.some(x => x > limite)) contactosPorIp.delete(ip);
+    }
+}, 10 * 60 * 1000).unref();
+
 app.post('/submit-form', (req, res) => {
-    const { lang = 'pt', name = '', email = '', message = '' } = req.body || {};
+    const corpo = req.body || {};
+    const lang = ['pt', 'fr', 'eng'].includes(corpo.lang) ? corpo.lang : 'pt';
+    const name = String(corpo.name || '').trim();
+    const email = String(corpo.email || '').trim();
+    const message = String(corpo.message || '').trim();
+    const armadilha = String(corpo.website || '').trim();   // campo escondido: só os robôs o preenchem
 
     const ip = getIp(req);
+    const urlDestino = { 'pt': '/enviado', 'fr': '/envoye', 'eng': '/sent' }[lang];
 
-    const urlDestino = { 'pt': '/enviado', 'fr': '/envoye', 'eng': '/sent' }[lang] || '/pt.html';
+    // 1. Validação: nome, email válido e mensagem obrigatórios, com tamanhos razoáveis
+    const valido = name.length >= 1 && name.length <= 100
+        && email.length <= 200 && EMAIL_VALIDO.test(email)
+        && message.length >= 2 && message.length <= 5000;
 
+    if (armadilha || !valido) {
+        console.log(`[CONTACTO DESCARTADO] ${armadilha ? 'campo armadilha preenchido' : 'dados em falta ou inválidos'} - IP: ${ip}`);
+        return res.redirect(urlDestino);
+    }
+
+    // 2. Limite por endereço (contra inundações de mensagens)
+    const agora = Date.now();
+    const recentes = (contactosPorIp.get(ip) || []).filter(t => agora - t < 60 * 60 * 1000);
+    if (recentes.length >= CONTACTO_MAX_POR_HORA) {
+        console.log(`[CONTACTO DESCARTADO] mais de ${CONTACTO_MAX_POR_HORA} mensagens numa hora - IP: ${ip}`);
+        return res.redirect(urlDestino);
+    }
+
+    // 3. Mensagem repetida nos últimos 15 segundos (duplo clique): ignora a repetição
     const assinatura = `contact-${ip}-${email}-${message}`;
     if (mensagensRecentes.has(assinatura)) return res.redirect(urlDestino);
 
     mensagensRecentes.add(assinatura);
     setTimeout(() => mensagensRecentes.delete(assinatura), 15000);
+    recentes.push(agora);
+    contactosPorIp.set(ip, recentes);
 
     res.redirect(urlDestino);
 
     (async () => {
         const { data, hora } = dataHoraLisboa();
-        await appendToSheet('Contactos', [data, hora, String(lang).toUpperCase(), name, email, message]);
+        await appendToSheet('Contactos', [data, hora, lang.toUpperCase(), name, email, message]);
         const recipients = (process.env.NOTIFY_TO || '').split(',').map(e => e.trim()).filter(Boolean);
         for (const to of recipients) {
-            await sendEmail(to, `Mensagem Site - ${String(lang).toUpperCase()}`, `Nome: ${name}\nEmail: ${email}\nMensagem:\n${message}`);
+            await sendEmail(to, `Mensagem Site - ${lang.toUpperCase()}`, `Nome: ${name}\nEmail: ${email}\nMensagem:\n${message}`);
         }
     })().catch(err => console.error("Erro form (/submit-form):", err.message));
 });
