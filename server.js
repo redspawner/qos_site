@@ -259,8 +259,7 @@ app.use('/images', express.static(path.join(__dirname, 'images'), staticOptions)
 // --- ADICIONADO: ROTAS "ESPIÃS" PARA AS PASTAS ---
 // Registam a visita no Excel e passam o controlo (next) para o express.static tratar dos ficheiros
 app.get('/pt/', (req, res, next) => { registarVisita(req, 'VISITA PASTA (/pt/)'); next(); });
-app.get('/fr/', (req, res, next) => { registarVisita(req, 'VISITA PASTA (/fr/)'); next(); });
-app.get('/eng/', (req, res, next) => { registarVisita(req, 'VISITA PASTA (/eng/)'); next(); });
+// (/eng e /fr são registadas no CATCH-ALL; se estivessem também aqui, cada visita contava duas vezes)
 
 // As pastas das três línguas são servidas diretamente.
 // (Antes servia-se a pasta inteira do projeto, o que deixava qualquer pessoa descarregar
