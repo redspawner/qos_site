@@ -8,7 +8,7 @@ Railway redeploys the site automatically whenever something is committed to the 
 
 | Path | What it is |
 | --- | --- |
-| `pt.html`, `eng.html`, `fr.html` | The age-check screen of each language (`/`, `/eng`, `/fr`) |
+| `pt.html`, `eng.html`, `fr.html` | The age-check screen of each language (`/`, `/eng`, `/fr`). `/` opens in the visitor's browser language; `/pt.html` is always Portuguese, so "PT" buttons link there |
 | `pt/`, `eng/`, `fr/` | The pages of each language. `pt/index.html` is the Portuguese home page |
 | `enviado.html`, `sent.html`, `envoye.html` | "Thank you" screen shown after the contact form is sent |
 | `*/out*.html`, `qr.html` | Short "redirecting..." screens (leaving the site, Facebook, Instagram, QR code) |

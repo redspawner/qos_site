@@ -180,7 +180,20 @@ app.get('/qr', (req, res) => {
     fs.existsSync(qrPath) ? enviarPagina(res, qrPath) : res.redirect('/pt.html');
 });
 
+// O endereço principal abre na língua do visitante: quem tem o navegador em inglês vai para /eng, em francês
+// para /fr. Quem tem outra língua (alemão, neerlandês...) vai para /eng. Sem indicação (ex.: Google), fica em português.
+// Não usa cookies: os botões "PT" do site apontam para /pt.html, que abre sempre em português.
 app.get('/', (req, res) => {
+    res.vary('Accept-Language');
+    if (req.headers['accept-language']) {
+        const lingua = req.acceptsLanguages('pt', 'en', 'fr') || 'en';
+        if (lingua !== 'pt') {
+            const pergunta = req.originalUrl.indexOf('?');
+            res.setHeader('Cache-Control', 'no-cache');
+            // A visita é registada quando a página de destino abre (assim não conta duas vezes)
+            return res.redirect(302, (lingua === 'fr' ? '/fr' : '/eng') + (pergunta === -1 ? '' : req.originalUrl.slice(pergunta)));
+        }
+    }
     registarVisita(req, 'VISITA HOME');
     enviarPagina(res, path.join(__dirname, 'pt.html'));
 });
