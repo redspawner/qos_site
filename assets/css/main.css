@@ -3760,7 +3760,7 @@ body.is-preload #intro {
 		font-size: 0.9rem;
 	}
 
-/* 8b. Contact buttons on the product pages -------------------------------- */
+/* 8b. Contact button on the product pages --------------------------------- */
 
 	.contact-buttons {
 		text-align: center;
@@ -3769,18 +3769,12 @@ body.is-preload #intro {
 		.contact-buttons ul.actions {
 			flex-wrap: wrap;
 			gap: 1rem;
-			margin: 0 0 1rem 0;
+			margin: 0 0 1.5rem 0;
 		}
 
 			.contact-buttons ul.actions li {
 				padding: 0;
 			}
-
-		.contact-buttons p.call-note {
-			margin: 0;
-			font-size: 0.8rem;
-			text-align: center;
-		}
 
 /* 9. Phone adjustments ---------------------------------------------------- */
 
