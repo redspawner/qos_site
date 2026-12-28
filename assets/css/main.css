@@ -3746,6 +3746,36 @@ body.is-preload #intro {
 
 	}
 
+	/* Age question: large; the line about the terms: small, under the buttons. */
+
+	body.landing #intro p.question {
+		max-width: 34rem;
+		margin-bottom: 1.5rem;
+		font-size: 1.25rem;
+		line-height: 1.6;
+	}
+
+	body.landing #intro p.terms-note {
+		margin-bottom: 2rem;
+		font-size: 0.9rem;
+	}
+
+/* 8b. Contact button on the product pages --------------------------------- */
+
+	.contact-buttons {
+		text-align: center;
+	}
+
+		.contact-buttons ul.actions {
+			flex-wrap: wrap;
+			gap: 1rem;
+			margin: 0 0 1.5rem 0;
+		}
+
+			.contact-buttons ul.actions li {
+				padding: 0;
+			}
+
 /* 9. Phone adjustments ---------------------------------------------------- */
 
 	@media screen and (max-width: 736px) {

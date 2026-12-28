@@ -180,7 +180,20 @@ app.get('/qr', (req, res) => {
     fs.existsSync(qrPath) ? enviarPagina(res, qrPath) : res.redirect('/pt.html');
 });
 
+// O endereço principal abre na língua do visitante: quem tem o navegador em inglês vai para /eng, em francês
+// para /fr. Quem tem outra língua (alemão, neerlandês...) vai para /eng. Sem indicação (ex.: Google), fica em português.
+// Não usa cookies: os botões "PT" do site apontam para /pt.html, que abre sempre em português.
 app.get('/', (req, res) => {
+    res.vary('Accept-Language');
+    if (req.headers['accept-language']) {
+        const lingua = req.acceptsLanguages('pt', 'en', 'fr') || 'en';
+        if (lingua !== 'pt') {
+            const pergunta = req.originalUrl.indexOf('?');
+            res.setHeader('Cache-Control', 'no-cache');
+            // A visita é registada quando a página de destino abre (assim não conta duas vezes)
+            return res.redirect(302, (lingua === 'fr' ? '/fr' : '/eng') + (pergunta === -1 ? '' : req.originalUrl.slice(pergunta)));
+        }
+    }
     registarVisita(req, 'VISITA HOME');
     enviarPagina(res, path.join(__dirname, 'pt.html'));
 });
@@ -446,7 +459,7 @@ app.post('/stocking', async (req, res) => {
     const msgNumber = Number(cleanMessage);
     const isMessageValid = Number.isInteger(msgNumber) && msgNumber >= 1 && msgNumber <= 9999;
 
-    const isOperacaoValid = ['consumo', 'vendas'].includes(cleanOperacao);
+    const isOperacaoValid = ['consumo', 'vendas', 'ofertas', 'quebras'].includes(cleanOperacao);
 
     const ip = getIp(req);
 
@@ -468,9 +481,10 @@ app.post('/stocking', async (req, res) => {
     // --- FIM DAS VALIDAÇÕES ---
 
     // Sistema de prevenção de spam
-    const assinatura = `stock-${ip}-${cleanEmail}-${cleanMessage}`;
+    const assinatura = `stock-${ip}-${cleanName}-${cleanEmail}-${cleanMessage}-${cleanOperacao}`;
     if (mensagensRecentes.has(assinatura)) {
-        return res.redirect('/stock');
+        return res.send(paginaStock('erro', 'Já Estava Registado',
+            'Este registo é igual ao que acabaste de enviar, por isso não foi guardado outra vez. Se for mesmo outro, espera 15 segundos e envia de novo.'));
     }
 
     mensagensRecentes.add(assinatura);
@@ -486,6 +500,7 @@ app.post('/stocking', async (req, res) => {
         // --- MENSAGEM DE SUCESSO ---
         res.send(paginaStock('ok', 'Registo Feito', 'Os dados foram validados e guardados com sucesso.'));
     } catch (err) {
+        mensagensRecentes.delete(assinatura); // não ficou guardado: pode tentar logo de novo
         console.error("Erro form stocking:", err.message);
         res.status(500).send(paginaStock('erro', 'Erro Interno',
             'Os dados estavam corretos, mas ocorreu um erro ao guardar. Tenta novamente.'));
