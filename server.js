@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const path = require('path');
+const net = require('net');
 const fs = require('fs');
 
 // As bibliotecas da Google só são carregadas quando são precisas pela primeira vez
@@ -10,12 +11,10 @@ const fs = require('fs');
 
 const app = express();
 
-// --- RAILWAY: ler o IP real do visitante ---
-// O Railway acrescenta o IP do visitante ao fim do cabeçalho X-Forwarded-For. O Express lê esse
-// cabeçalho da direita para a esquerda, salta os endereços internos/privados (os do próprio
-// Railway) e usa o primeiro endereço público: o visitante. Os valores mais à esquerda podem ser
-// inventados pelo visitante e por isso nunca são usados. Funciona seja qual for o número de
-// intermediários internos do Railway.
+// --- RAILWAY: IP do visitante ---
+// O Railway escreve o IP do visitante no cabeçalho X-Real-IP e substitui o que o visitante lá
+// tenha posto. É esse que se usa (ver getIp). O X-Forwarded-For não serve: o último endereço
+// público é o de um intermediário do Railway (152.233.x.x e outros), partilhado por muita gente.
 // Se um dia o Cloudflare passar a reencaminhar o tráfego (nuvem laranja), é preciso rever isto.
 app.set('trust proxy', ['loopback', 'linklocal', 'uniquelocal', '100.64.0.0/10']);
 app.disable('x-powered-by');
@@ -88,9 +87,11 @@ async function appendToSheet(sheetName, values) {
     }
 }
 
-// IP do visitante (ver "trust proxy" acima)
+// IP do visitante (ver "RAILWAY" acima)
 function getIp(req) {
-    return req.ip || req.socket.remoteAddress || 'Desconhecido';
+    const real = String(req.headers['x-real-ip'] || '').trim();
+    if (net.isIP(real)) return real;
+    return req.ip || req.socket.remoteAddress || 'Desconhecido'; // fora do Railway (testes locais)
 }
 
 // Data e hora de Lisboa, no formato usado nas folhas de cálculo
