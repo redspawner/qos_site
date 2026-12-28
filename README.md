@@ -13,6 +13,7 @@ Railway redeploys the site automatically whenever something is committed to the 
 | `enviado.html`, `sent.html`, `envoye.html` | "Thank you" screen shown after the contact form is sent |
 | `*/out*.html`, `qr.html` | Short "redirecting..." screens (leaving the site, Facebook, Instagram, QR code) |
 | `stock.html`, `tp.html`, `tpp.html` | Internal / private pages (not linked from the site, hidden from Google) |
+| `erros/` | "Page not found" screen in each language |
 | `assets/css/main.css` | **The only stylesheet.** Part 1 is the template; part 2 (`SITE STYLES`) is ours |
 | `assets/css/noscript.css` | Tiny extra used only when a visitor has JavaScript switched off |
 | `assets/js/main.js` | **The only script**: opening animation, background slideshow, phone menu, gallery |
@@ -107,6 +108,10 @@ npm start
 
 Then open <http://localhost:8080>. Without the Google settings the pages work normally; only the
 contact form, statistics and stock form cannot save anything.
+
+The server also creates `/robots.txt` and `/sitemap.xml` (the list of pages for Google). The list is
+built from the pages themselves at start-up: any page with a `canonical` line and without `noindex`
+is included, so new pages need nothing extra.
 
 ## Credits
 

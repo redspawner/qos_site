@@ -199,6 +199,44 @@ app.get('/eng.html', (req, res) => {
     enviarPagina(res, path.join(__dirname, 'eng.html'));
 });
 
+// --- GOOGLE: robots.txt E sitemap.xml ---
+// O mapa do site é feito a partir das próprias páginas quando o servidor arranca, por isso uma
+// página nova entra sozinha. Entram as que têm <link rel="canonical"> e não têm "noindex";
+// as privadas (stock, tp, tpp) e as de passagem ficam de fora.
+const ENDERECO_SITE = 'https://quintaouteirodaserva.com';
+
+function criarSitemap() {
+    const entradas = [];
+    for (const pasta of ['', 'pt', 'eng', 'fr']) {
+        for (const ficheiro of fs.readdirSync(path.join(__dirname, pasta)).sort()) {
+            if (!ficheiro.endsWith('.html')) continue;
+            const html = fs.readFileSync(path.join(__dirname, pasta, ficheiro), 'utf8');
+            const canonical = html.match(/<link rel="canonical" href="([^"]+)">/);
+            if (!canonical || /name="robots" content="[^"]*noindex/.test(html)) continue;
+            const linguas = [...html.matchAll(/<link rel="alternate" hreflang="([^"]+)" href="([^"]+)">/g)]
+                .map(m => `    <xhtml:link rel="alternate" hreflang="${m[1]}" href="${m[2]}"/>\n`).join('');
+            entradas.push(`  <url>\n    <loc>${canonical[1]}</loc>\n${linguas}  </url>\n`);
+        }
+    }
+    return '<?xml version="1.0" encoding="UTF-8"?>\n'
+        + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n'
+        + entradas.join('') + '</urlset>\n';
+}
+
+let sitemap = '';
+try {
+    sitemap = criarSitemap();
+} catch (err) {
+    console.error('Erro a criar o sitemap:', err.message); // o site funciona na mesma sem ele
+}
+
+app.get('/sitemap.xml', (req, res, next) => sitemap ? res.type('application/xml').send(sitemap) : next());
+
+// As páginas privadas não são mencionadas aqui de propósito: este ficheiro é público.
+app.get('/robots.txt', (req, res) => {
+    res.type('text/plain').send(`User-agent: *\nAllow: /\n\nSitemap: ${ENDERECO_SITE}/sitemap.xml\n`);
+});
+
 app.get('/favicon.ico', (req, res) => res.redirect(301, '/images/favicon.png'));
 
 app.use('/assets', express.static(path.join(__dirname, 'assets'), staticOptions));
@@ -480,7 +518,22 @@ app.use((req, res, next) => {
     });
 });
 
-app.use((req, res) => res.status(404).send('404: Not Found'));
+// --- PÁGINA DE ERRO (endereço que não existe) ---
+// Mostra erros/pt.html, erros/eng.html ou erros/fr.html: primeiro pela pasta do endereço,
+// senão pela língua do navegador. Imagens e outros ficheiros em falta recebem só o texto curto.
+app.use((req, res) => {
+    res.status(404);
+    const querPagina = (req.method === 'GET' || req.method === 'HEAD')
+        && !/^\/(assets|images)\//.test(req.path) && req.accepts(['html', 'text']) === 'html';
+    if (!querPagina) return res.type('text/plain').send('404: Not Found');
+
+    const pasta = (req.path.match(/^\/(pt|eng|fr)(?:\/|$)/) || [])[1];
+    const lingua = pasta || { pt: 'pt', en: 'eng', fr: 'fr' }[req.acceptsLanguages('pt', 'en', 'fr')] || 'pt';
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(__dirname, 'erros', `${lingua}.html`), err => {
+        if (err && !res.headersSent) res.type('text/plain').send('404: Not Found');
+    });
+});
 
 app.listen(PORT, '0.0.0.0', () => {
     console.log(`Servidor ativo na porta ${PORT}`);
