@@ -61,6 +61,17 @@ function getGoogleAuth() {
     return googleAuth;
 }
 
+// --- TEXTO VINDO DE FORA -> FOLHA DE CÁLCULO ---
+// A folha interpreta o que recebe como se fosse escrito à mão (é isso que faz as datas e as
+// quantidades funcionarem). Mas assim, uma mensagem começada por "=" seria executada como fórmula.
+// O apóstrofo inicial diz à folha "isto é só texto" e não aparece na célula.
+// Usar em TUDO o que vem do visitante (formulários, navegador, página de origem...).
+// Texto começado por uma letra nunca é fórmula, por isso fica como está.
+function textoSeguro(valor) {
+    const texto = String(valor ?? '');
+    return texto === '' || /^\p{L}/u.test(texto) ? texto : `'${texto}`;
+}
+
 async function appendToSheet(sheetName, values) {
     try {
         const { sheets: googleSheets } = require('@googleapis/sheets');
@@ -126,7 +137,7 @@ async function registarVisita(req, acao) {
         const referer = req.headers['referer'] || req.headers['referrer'] || 'Acesso Direto';
 
         // Grava em segundo plano
-        appendToSheet('Estatisticas', [data, hora, acao, ip, idioma, userAgent, referer]).catch(() => {});
+        appendToSheet('Estatisticas', [data, hora, textoSeguro(acao), textoSeguro(ip), textoSeguro(idioma), textoSeguro(userAgent), textoSeguro(referer)]).catch(() => {});
     } catch (err) {
         console.error('Erro ao registar visita:', err.message);
     }
@@ -274,7 +285,7 @@ app.post('/submit-form', (req, res) => {
 
     (async () => {
         const { data, hora } = dataHoraLisboa();
-        await appendToSheet('Contactos', [data, hora, lang.toUpperCase(), name, email, message]);
+        await appendToSheet('Contactos', [data, hora, lang.toUpperCase(), textoSeguro(name), textoSeguro(email), textoSeguro(message)]);
         const recipients = (process.env.NOTIFY_TO || '').split(',').map(e => e.trim()).filter(Boolean);
         for (const to of recipients) {
             await sendEmail(to, `Mensagem Site - ${lang.toUpperCase()}`, `Nome: ${name}\nEmail: ${email}\nMensagem:\n${message}`);
@@ -431,7 +442,7 @@ app.post('/stocking', async (req, res) => {
         const { data, hora } = dataHoraLisboa();
 
         // O "await" obriga o servidor a esperar que a gravação acabe
-        await appendToSheet('Stock', [data, hora, String(lang).toUpperCase(), cleanName, cleanEmail, cleanMessage, cleanOperacao]);
+        await appendToSheet('Stock', [data, hora, textoSeguro(String(lang).toUpperCase()), textoSeguro(cleanName), cleanEmail, cleanMessage, cleanOperacao]);
 
         // --- MENSAGEM DE SUCESSO ---
         res.send(paginaStock('ok', 'Registo Feito', 'Os dados foram validados e guardados com sucesso.'));
